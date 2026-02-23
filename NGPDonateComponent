@@ -1,0 +1,146 @@
+import * as React from "react";
+import { addPropertyControls, ControlType } from "framer";
+
+type Props = {
+  host: string;
+  marketSource: string;
+  buttonText: string;
+  fullWidth: boolean;
+  fullHeight: boolean;
+  fallbackTimeoutMs: number;
+  fallbackHeight: number;
+};
+
+export default function NGPDonateEmbed(props: Props) {
+  const {
+    host,
+    marketSource,
+    buttonText,
+    fullWidth,
+    fullHeight,
+    fallbackTimeoutMs,
+    fallbackHeight,
+  } = props;
+
+  const [scriptReady, setScriptReady] = React.useState(false);
+  const [showFallback, setShowFallback] = React.useState(false);
+
+  const normalizedHost = React.useMemo(() => {
+    if (!host) return "";
+    if (!marketSource) return host;
+    const separator = host.includes("?") ? "&" : "?";
+    return `${host}${separator}ms=${encodeURIComponent(marketSource)}`;
+  }, [host, marketSource]);
+
+  React.useEffect(() => {
+    let timeoutId: number | undefined;
+
+    const existingScript = document.querySelector(
+      "script[data-ngp-embed='embeddedPayButton']"
+    ) as HTMLScriptElement | null;
+
+    const onScriptReady = () => setScriptReady(true);
+    const onScriptError = () => setShowFallback(true);
+
+    if (existingScript) {
+      if (existingScript.dataset.loaded === "true") {
+        setScriptReady(true);
+      } else {
+        existingScript.addEventListener("load", onScriptReady);
+        existingScript.addEventListener("error", onScriptError);
+      }
+    } else {
+      const script = document.createElement("script");
+      script.src = "https://static.everyaction.com/plutus/embeddedPayButton.js";
+      script.async = true;
+      script.dataset.ngpEmbed = "embeddedPayButton";
+      script.addEventListener("load", () => {
+        script.dataset.loaded = "true";
+        onScriptReady();
+      });
+      script.addEventListener("error", onScriptError);
+      document.body.appendChild(script);
+
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "https://static.everyaction.com/plutus/embeddedPayButton.css";
+      document.head.appendChild(link);
+    }
+
+    timeoutId = window.setTimeout(() => {
+      if (!scriptReady) setShowFallback(true);
+    }, Math.max(1000, fallbackTimeoutMs));
+
+    return () => {
+      if (existingScript) {
+        existingScript.removeEventListener("load", onScriptReady);
+        existingScript.removeEventListener("error", onScriptError);
+      }
+      if (timeoutId) window.clearTimeout(timeoutId);
+    };
+  }, [fallbackTimeoutMs, scriptReady]);
+
+  if (showFallback) {
+    return (
+      <iframe
+        src={normalizedHost}
+        style={{
+          width: fullWidth ? "100%" : "auto",
+          height: fullHeight ? "100%" : `${fallbackHeight}px`,
+          border: "none",
+        }}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+        allowFullScreen
+      />
+    );
+  }
+
+  return (
+    <div
+      style={{
+        width: fullWidth ? "100%" : "auto",
+        height: fullHeight ? "100%" : "auto",
+      }}
+    >
+      <button
+        type="button"
+        className="embedded-pay-button"
+        data-host={normalizedHost}
+      >
+        {buttonText}
+      </button>
+    </div>
+  );
+}
+
+NGPDonateEmbed.defaultProps = {
+  host: "https://secure.ngpvan.com/_rVElkf_AkKyZklTH_JI1A2",
+  marketSource: "",
+  buttonText: "Donate Now",
+  fullWidth: true,
+  fullHeight: true,
+  fallbackTimeoutMs: 3000,
+  fallbackHeight: 900,
+};
+
+addPropertyControls(NGPDonateEmbed, {
+  host: { title: "Host URL", type: ControlType.String },
+  marketSource: { title: "Market Source", type: ControlType.String },
+  buttonText: { title: "Button Text", type: ControlType.String },
+  fullWidth: { title: "Full Width", type: ControlType.Boolean },
+  fullHeight: { title: "Full Height", type: ControlType.Boolean },
+  fallbackTimeoutMs: {
+    title: "Fallback Timeout",
+    type: ControlType.Number,
+    min: 1000,
+    step: 500,
+  },
+  fallbackHeight: {
+    title: "Fallback Height",
+    type: ControlType.Number,
+    min: 300,
+    step: 50,
+  },
+});
